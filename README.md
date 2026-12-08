@@ -1,5 +1,15 @@
 # Explainable Federated Graph-Enhanced Fraud Detection
 
+> **New: PAYGUARD** – a two-sided payment ecosystem built on this research code: a UPI-style customer app and a fraud operations centre sharing one backend, ledger and live event stream. See [`docs/PAYGUARD.md`](docs/PAYGUARD.md).
+>
+> ```powershell
+> python -m payguard.bootstrap_models          # once (trains demo models; never touches results/)
+> cd frontend; npm install; npm run build; cd ..
+> python -m uvicorn payguard.api:app --port 8000   # then open http://localhost:8000
+> ```
+>
+> Demo PIN: `1234`. Everything is synthetic and simulated.
+
 Research MVP for fraud analysis on PaySim, a **synthetic mobile-money dataset used as a UPI-like proxy**. It is not real UPI data and does not contain real UPI IDs, devices, merchants, or customer identities. The web app replays PaySim rows; it is not connected to a bank or payment rail.
 
 ## Architecture

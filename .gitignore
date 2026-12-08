@@ -1,5 +1,6 @@
 # Virtual Environment
 venv/
+.venv/
 
 # Python cache
 __pycache__/
@@ -18,11 +19,17 @@ models/*.pt
 models/**/*.pkl
 models/**/*.h5
 models/**/*.pt
+# PAYGUARD bootstrap surrogate models (regenerate with: python -m payguard.bootstrap_models)
+models/surrogate/
 
 # Outputs
 outputs/*.png
 outputs/*.jpg
 outputs/*.sqlite3
+outputs/*.sqlite3-*
+outputs/surrogate/
+outputs/shots/
+outputs/.matplotlib/
 
 # VS Code
 .vscode/
