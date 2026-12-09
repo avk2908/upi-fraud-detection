@@ -27,10 +27,12 @@ from payguard import surrogate_data
 
 SEED = 42
 SEQ_LEN = 5
+HGNN_EPOCHS, HGNN_LR, HGNN_WD = 60, 3e-3, 1e-3
+FED_ROUNDS, FED_LOCAL_EPOCHS = 5, 6   # research run: 5 rounds x 1 local epoch (too short to learn on this data)
 SEQ_FEATURES = ["amount", "type_enc", "orig_balance_error", "dest_balance_error", "amount_deviation", "txn_gap"]
 
 
-def main(nrows: int = 20_000) -> None:
+def main(nrows: int = 12_000) -> None:
     from src.preprocess import load_and_engineer, get_feature_cols, get_model_matrix
     from src.behavioral_engine import train_behavioral_engine
     from src.federated_lstm import train_federated_lstm
@@ -48,6 +50,9 @@ def main(nrows: int = 20_000) -> None:
 
     df = load_and_engineer(str(csv), nrows=nrows)
     feats = get_feature_cols()
+    from payguard.features import TYPES
+    # live feature engineering encodes types alphabetically over all five PaySim types
+    assert sorted(df["type"].unique()) == sorted(TYPES), "surrogate data must contain all five PaySim transaction types"
     train_idx, rem = train_test_split(np.arange(len(df)), test_size=0.30, random_state=SEED, stratify=df["isFraud"].values)
     val_idx, test_idx = train_test_split(rem, test_size=0.50, random_state=SEED, stratify=df["isFraud"].iloc[rem].values)
     train_idx, val_idx, test_idx = (np.sort(x) for x in (train_idx, val_idx, test_idx))
@@ -67,7 +72,7 @@ def main(nrows: int = 20_000) -> None:
     def sc(a): return seq_scaler.transform(a.reshape(-1, 6)).reshape(a.shape).astype(np.float32)
     Xtr, Xva, Xte = sc(X_seq[masks["train"]]), sc(X_seq[masks["val"]]), sc(X_seq[masks["test"]])
     joblib.dump(seq_scaler, SURROGATE_DIR / "lstm_sequence_scaler.pkl")
-    fed, _, fed_hist, total_up = train_federated_lstm(Xtr, y_seq[masks["train"]], input_dim=6, n_clients=3, rounds=5, local_epochs=1, alpha=0.30, seed=SEED)
+    fed, _, fed_hist, total_up = train_federated_lstm(Xtr, y_seq[masks["train"]], input_dim=6, n_clients=3, rounds=FED_ROUNDS, local_epochs=FED_LOCAL_EPOCHS, alpha=0.30, seed=SEED)
     fed.eval()
     with torch.no_grad():
         lv = torch.sigmoid(fed(torch.tensor(Xva))).numpy(); lt = torch.sigmoid(fed(torch.tensor(Xte))).numpy()
@@ -77,7 +82,8 @@ def main(nrows: int = 20_000) -> None:
     torch.save(fed.state_dict(), SURROGATE_DIR / "lstm_federated.pt")
 
     graph, _ = build_hetero_graph(df, feats)
-    hgnn, graph = train_hetero_gnn(graph, train_idx=train_idx, epochs=30, lr=1e-3, weight_decay=1e-4, seed=SEED)
+    # more epochs / larger step than the research config (30 / 1e-3), which under-fits on this graph
+    hgnn, graph = train_hetero_gnn(graph, train_idx=train_idx, epochs=HGNN_EPOCHS, lr=HGNN_LR, weight_decay=HGNN_WD, seed=SEED)
     g_all = predict_transaction_scores(hgnn, graph)
     torch.save(hgnn.state_dict(), SURROGATE_DIR / "hgnn_model.pt")
 
@@ -100,7 +106,9 @@ def main(nrows: int = 20_000) -> None:
     (SURROGATE_DIR / "surrogate_eval.json").write_text(json.dumps(ev, indent=2, default=float))
     (SURROGATE_DIR / "manifest.json").write_text(json.dumps({
         "provenance": "surrogate", "trained_at_utc": datetime.now(timezone.utc).isoformat(), "seed": SEED, "rows": len(df),
-        "feature_version": "paysim_features_v1_18", "note": "Trained with src/ research code on PaySim-schema surrogate data.",
+        "feature_version": "paysim_features_v1_18", "note": "Trained with src/ research code on a UPI-like PaySim-schema surrogate (payguard/surrogate_data.py): repeat senders, rupee-scale amounts, account-takeover fraud episodes.",
+        "hgnn_training": {"epochs": HGNN_EPOCHS, "lr": HGNN_LR, "weight_decay": HGNN_WD},
+        "federated_training": {"clients": 3, "rounds": FED_ROUNDS, "local_epochs": FED_LOCAL_EPOCHS, "dirichlet_alpha": 0.30},
     }, indent=2))
     print("Surrogate models written to", SURROGATE_DIR)
     print(json.dumps({k: round(v["PR-AUC"], 4) for k, v in ev["models"].items()}, indent=2))

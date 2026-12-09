@@ -176,3 +176,31 @@
 .ops-root .rtt{ stroke:#1b2a47; }
 .ops-root .recharts-tooltip-wrapper .recharts-default-tooltip{ background:#0b1327 !important; border:1px solid #243659 !important; border-radius:10px !important; }
 .ops-root .recharts-default-tooltip .recharts-tooltip-label{ color:#e7eefb !important; }
+
+/* ---- scrollbars: nested scroll areas stay scrollable but show no bars; the page itself scrolls */
+.ops-root .tbl-wrap, .ops-root .drawer, .ops-root .side, .ops-root .modal > div, .ops-root [style*="overflow"] { scrollbar-width: none; }
+.ops-root .tbl-wrap::-webkit-scrollbar, .ops-root .drawer::-webkit-scrollbar, .ops-root .side::-webkit-scrollbar, .ops-root [style*="overflow"]::-webkit-scrollbar { display: none; width: 0; height: 0; }
+.ops-root .main { overflow-x: clip; }
+.ops-root .page { width: 100%; max-width: 1680px; margin: 0 auto; }
+.ops-root .tbl-wrap { overflow-x: auto; }
+.ops-root.embed { background: var(--bg); }
+
+/* ---- Live analysis (one-screen view used by the expo split view) */
+.ops-root .live { display: flex; flex-direction: column; gap: 12px; }
+.ops-root .live-head { display: flex; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: linear-gradient(180deg, var(--panel2), var(--panel)); flex-wrap: wrap; }
+.ops-root .live-pipe { margin: 0; row-gap: 10px; }
+.ops-root .live-pipe .pnode { flex: 1 1 66px; max-width: 132px; min-width: 66px; padding: 8px 4px; margin-right: 12px; border-radius: 12px; }
+.ops-root .live-pipe .pnode::after { right: -13px; width: 12px; }
+.ops-root .live-pipe .pnode .ic { width: 26px; height: 26px; margin-bottom: 5px; border-radius: 9px; }
+.ops-root .live-pipe .pnode b { font-size: 10.5px; }
+.ops-root .live-pipe .pnode small { font-size: 9.5px; }
+.ops-root .live-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; }
+.ops-root .live-shap { grid-column: 1 / -1; }
+.ops-root .live-model { padding: 8px 0; border-bottom: 1px dashed #1b2a47; }
+.ops-root .live-model:last-of-type { border-bottom: 0; }
+.ops-root .live-fuse { margin-top: 8px; font-size: 11.5px; color: var(--mut); padding: 9px 11px; border: 1px solid var(--line2); border-radius: 10px; background: #0a1226; }
+.ops-root .live-shap-body { display: flex; gap: 18px; align-items: stretch; flex-wrap: wrap; }
+.ops-root .live-recent { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ops-root .live-chip { background: var(--panel); border: 1px solid var(--line2); color: var(--ink); border-radius: 10px; padding: 5px 10px; font: inherit; font-size: 11.5px; cursor: pointer; display: inline-flex; gap: 7px; align-items: center; }
+.ops-root .live-chip.on { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan); }
+@media (max-width: 1100px) { .ops-root .live-grid { grid-template-columns: 1fr; } }

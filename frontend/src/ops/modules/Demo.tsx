@@ -3,13 +3,6 @@ import { ExternalLink, Layers, Pause, Play, RotateCcw, Square, Trash2, Zap } fro
 import { api, useLive } from "../../lib/api";
 import { Empty, Meter, Modal, Panel, useOps } from "../ui";
 
-const SCRIPT: [string, string, string][] = [
-  ["1", "Open the customer app and pick a customer (PIN 1234).", "/pay"], ["2", "Make a normal ₹500 payment to a familiar contact.", "/pay"],
-  ["3", "Switch to the Live Monitor and the AI Engine: watch the real pipeline stages run.", "/ops/engine"], ["4", "Back in the customer app: Simulate → ‘Suspicious combined activity’ (or a large payment to a new beneficiary).", "/pay"],
-  ["5", "Watch the backend receive it, run all four models, fuse, and apply the policy.", "/ops/engine"], ["6", "See it placed on hold / flagged for review in the Live Monitor’s high-risk lane.", "/ops/monitor"],
-  ["7", "Open the generated alert and inspect the transaction.", "/ops/cases"], ["8", "Inspect SHAP attribution for the XGBoost prediction in the transaction drawer.", "/ops/monitor"],
-  ["9", "Open the account profile: history, beneficiaries, Account–Transaction graph.", "/ops/accounts"], ["10", "Resolve the case, then show the audit trail and updated analytics.", "/ops/audit"],
-];
 const SPEEDS = [0.5, 1, 2, 5, 10];
 
 export default function Demo() {
@@ -85,8 +78,11 @@ export default function Demo() {
           <div className="dim" style={{ lineHeight: 1.6 }}>Default mix: {Object.entries(s.mix).map(([k, v]) => `${k} ${v}%`).join(" · ")}. The seed fixes which accounts and scenarios are drawn.</div>
           {s.log?.length > 0 && <div style={{ marginTop: 10, maxHeight: 160, overflowY: "auto" }}>{[...s.log].reverse().map((l: any, i: number) => <div key={i} className="kv"><span>{l.scenario}</span><span className="mono dim">{l.account}{l.error ? " · " + l.error : ""}</span></div>)}</div>}
         </Panel>
-        <Panel title="Expo demonstration script">
-          {SCRIPT.map(([n2, t, link]) => <div key={n2} className="row" style={{ padding: "5px 0", alignItems: "flex-start" }}><span className="badge b-info">{n2}</span><span className="grow" style={{ lineHeight: 1.45 }}>{t}</span><a className="lnk" href={"#" + link}>open</a></div>)}
+        <Panel title="Open views">
+          <div className="grid g2" style={{ gap: 8 }}>
+            <a className="btn ghost" href="#/pay" target="_blank"><ExternalLink size={13} />Customer app</a><a className="btn ghost" href="#/expo"><Layers size={13} />Expo split view</a>
+            <a className="btn ghost" href="#/ops/live">Live analysis</a><a className="btn ghost" href="#/ops/monitor">Live monitor</a>
+          </div>
         </Panel>
       </div>
 

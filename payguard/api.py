@@ -218,20 +218,65 @@ def pay_read(account_id: str):
 
 
 @app.get("/api/pay/scenarios")
-def pay_scenarios(account_id: str):
+def pay_scenarios(account_id: str, nonce: str = "n0", normal_amount: float | None = None):
+    """Previews use the same plan() + nonce that /simulate will execute, so what you see is what runs."""
     out = []
+    seed = int(db.get_meta("seed") or 42)
     for s in scenarios.SCENARIOS:
-        pl = scenarios.plan(s["id"], account_id, int(db.get_meta("seed") or 42), "preview")
-        out.append({**s, "preview": [{"to": x["receiver_name"], "vpa": x["receiver_vpa"], "amount": x["amount"], "channel": x["channel"]} for x in pl], "count": len(pl)})
+        pl = scenarios.plan(s["id"], account_id, seed, nonce, normal_amount if s["id"] in ("normal", "duplicate") else None)
+        out.append({**s, "preview": [{"to": x["receiver_name"], "vpa": x["receiver_vpa"], "amount": x["amount"], "channel": x["channel"], "label": x.get("label")} for x in pl], "count": len(pl)})
     p = scenarios.profile(account_id)
-    return {"scenarios": out, "context": {"typical": p["typical"], "available": p["available"], "history": p["history"]}}
+    held = p["account"]["held"]
+    return {"scenarios": out, "context": {"typical": p["typical"], "available": p["available"], "held": held, "history": p["history"], "nonce": nonce,
+                                          "low_balance": p["available"] < 3000}}
+
+
+SIM_RUNS: dict[str, dict[str, Any]] = {}
 
 
 @app.post("/api/pay/simulate")
-async def pay_simulate(body: SimReq):
+async def pay_simulate(body: SimReq, nonce: str = "n0"):
+    """Start a scenario in the background and return at once; the app polls GET /simulate/{run_id} to watch it happen live."""
     P.check_auth(body.auth_id, body.account_id)
-    results = await scenarios.run_plan(P, body.account_id, body.auth_id, body.scenario_id, int(db.get_meta("seed") or 42), "scenario", nonce=db.new_id("N"), amount=body.amount, wait=False)
-    return {"payments": [{"txn_id": r["txn_id"], "duplicate": r["duplicate"], "label": r["spec"].get("label"), "to": r["spec"]["receiver_name"], "amount": r["spec"]["amount"]} for r in results]}
+    seed = int(db.get_meta("seed") or 42)
+    try:
+        specs = scenarios.plan(body.scenario_id, body.account_id, seed, nonce, body.amount)
+    except KeyError:
+        raise HTTPException(404, "Unknown scenario")
+    run_id = db.new_id("SIM")
+    run = {"run_id": run_id, "scenario_id": body.scenario_id, "account_id": body.account_id, "done": False, "error": None, "payments": [],
+           "planned": [{"to": s["receiver_name"], "amount": s["amount"], "label": s.get("label")} for s in specs]}
+    SIM_RUNS[run_id] = run
+    for k in list(SIM_RUNS)[:-40]:
+        SIM_RUNS.pop(k, None)
+
+    async def go():
+        try:
+            await scenarios.run_plan(P, body.account_id, body.auth_id, body.scenario_id, seed, "scenario", wait=False, specs=specs,
+                                     on_submit=lambda r: run["payments"].append({"txn_id": r["txn_id"], "duplicate": r["duplicate"], "label": r["spec"].get("label"),
+                                                                                  "to": r["spec"]["receiver_name"], "amount": r["spec"]["amount"]}))
+        except PaymentError as exc:
+            run["error"] = exc.message
+        except Exception as exc:  # noqa: BLE001
+            run["error"] = f"{type(exc).__name__}: {exc}"
+        finally:
+            run["done"] = True
+    task = asyncio.create_task(go())
+    P.tasks.add(task); task.add_done_callback(P.tasks.discard)
+    return {"run_id": run_id, "planned": run["planned"]}
+
+
+@app.get("/api/pay/simulate/{run_id}")
+def pay_simulate_status(run_id: str):
+    run = SIM_RUNS.get(run_id)
+    if not run:
+        raise HTTPException(404, "Unknown run")
+    pays = []
+    for p in run["payments"]:
+        t = load_txn(p["txn_id"])
+        pays.append({**p, "payment": customer.public_txn(t, detail=True) if t else None})
+    finished = run["done"] and all(x["payment"] and x["payment"]["outcome"] for x in pays)
+    return {**{k: run[k] for k in ("run_id", "scenario_id", "planned", "error")}, "submitted_all": run["done"], "finished": finished, "payments": pays}
 
 
 # --------------------------------------------------------------------------- ops: monitoring

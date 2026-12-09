@@ -14,6 +14,7 @@ import Federated from "./modules/Federated";
 import Integrations from "./modules/Integrations";
 import Audit from "./modules/Audit";
 import Demo from "./modules/Demo";
+import Live from "./modules/Live";
 import "./ops.css";
 
 type NavItem = [string, string, any];
@@ -40,7 +41,7 @@ export default function OpsApp({ route }: { route: string }) {
   useEvents((e) => { if (e.type === "txn_created") setFlash((n) => n + 1); });
 
   const openAccount = (id: string) => { setAccountFocus(id); setDrawer(null); go("/ops/accounts?focus=" + encodeURIComponent(id)); };
-  const title = NAV.flatMap((s) => s.items).find((i) => i[0] === page)?.[1] || "Command Centre";
+  const title = NAV.flatMap((s) => s.items).find((i) => i[0] === page)?.[1] || (page === "live" ? "Live analysis" : "Command Centre");
   const hot = counts ? counts.under_review + counts.on_hold : 0;
 
   return (
@@ -84,6 +85,7 @@ export default function OpsApp({ route }: { route: string }) {
             {page === "integrations" && <Integrations />}
             {page === "audit" && <Audit />}
             {page === "demo" && <Demo />}
+            {page === "live" && <Live />}
           </div>
         </div>
         {drawer && <TxnDrawer id={drawer} onClose={() => setDrawer(null)} />}

@@ -169,3 +169,25 @@
 .pay-root .tag{ font-size:10px; font-weight:700; padding:2px 7px; border-radius:8px; background:#fef3c7; color:#92400e; }
 .pay-root .tag.new{ background:#e0e7ff; color:#4338ca; }
 .pay-root .tag.dup{ background:#dbeafe; color:#1d4ed8; }
+
+.pay-root .sim-card { background:#fff; border:1px solid var(--line); border-radius:20px; padding:14px; display:flex; flex-direction:column; gap:10px; margin-bottom:10px; }
+.pay-root .sim-card .si { width:40px; height:40px; border-radius:13px; background:linear-gradient(135deg,#e0e7ff,#ede9fe); color:var(--p1); display:grid; place-items:center; flex-shrink:0; }
+.pay-root .sim-card b { font-size:14.5px; display:block; }
+.pay-root .sim-desc { font-size:12px; color:var(--mut); line-height:1.4; display:block; margin-top:2px; }
+.pay-root .sim-plan { background:#f8f9fe; border-radius:12px; padding:9px 12px; font-size:12.5px; display:flex; flex-direction:column; gap:3px; }
+.pay-root .field.sm { padding:7px 11px; border-radius:12px; width:110px; }
+.pay-root .field.sm input { font-size:14px; }
+.pay-root .chip.on { background:#eef2ff; border-color:#c7d2fe; color:var(--p1); }
+.pay-root .sheet.tall { max-height:92%; min-height:60%; }
+.pay-root .live-pay { background:#fff; border:1px solid var(--line); border-left:4px solid #c7d2fe; border-radius:16px; padding:12px 14px; margin-top:10px; animation: fadeUp .35s ease; }
+.pay-root .live-pay.SUCCESSFUL { border-left-color:#10b981; } .pay-root .live-pay.UNDER_REVIEW, .pay-root .live-pay.ON_HOLD { border-left-color:#f59e0b; } .pay-root .live-pay.DECLINED { border-left-color:#ef4444; } .pay-root .live-pay.FAILED { border-left-color:#64748b; }
+.pay-root .steps4 { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:10px; }
+.pay-root .s4 { display:flex; flex-direction:column; align-items:center; gap:4px; font-size:10px; color:#94a3b8; font-weight:600; text-align:center; }
+.pay-root .s4 i { width:20px; height:20px; border-radius:50%; border:2px solid #cbd5e1; display:grid; place-items:center; color:#fff; font-style:normal; transition:all .3s; }
+.pay-root .s4.done { color:var(--ink); } .pay-root .s4.done i { background:var(--ok); border-color:var(--ok); } .pay-root .s4.act { color:var(--p1); } .pay-root .s4.act i { border-color:var(--p1); color:var(--p1); }
+.pay-root .live-msg { margin-top:10px; font-size:12.5px; line-height:1.45; color:#334155; }
+.pay-root .live-msg .link { display:block; margin-top:4px; padding:0; }
+
+.pay-root:not(.embed) { overflow: hidden; }
+.pay-root .sheet, .pay-root .pay-scroll, .pay-root .contacts { scrollbar-width: none; }
+.pay-root .sheet::-webkit-scrollbar, .pay-root .contacts::-webkit-scrollbar { display: none; }

@@ -41,7 +41,8 @@ def profile(account_id: str) -> dict[str, Any]:
     acct = db.q1("SELECT * FROM accounts WHERE account_id=?", (account_id,))
     if not acct:
         raise KeyError(account_id)
-    typical = db.q1("SELECT AVG(amount) a, COUNT(*) n FROM transactions WHERE sender_id=? AND features_json IS NOT NULL", (account_id,))
+    # baseline behaviour = seeded history only, so earlier scenario payments never inflate "typical"
+    typical = db.q1("SELECT AVG(amount) a, COUNT(*) n FROM transactions WHERE sender_id=? AND features_json IS NOT NULL AND source='seed'", (account_id,)) or {"a": None, "n": 0}
     known = db.q("SELECT t.receiver_id, a.name, a.upi_id, a.kind, COUNT(*) c FROM transactions t JOIN accounts a ON a.account_id=t.receiver_id "
                  "WHERE t.sender_id=? AND t.settlement_status='SETTLED' GROUP BY t.receiver_id ORDER BY c DESC", (account_id,))
     known_ids = {k["receiver_id"] for k in known}
@@ -51,7 +52,27 @@ def profile(account_id: str) -> dict[str, Any]:
             "available": acct["balance"] - acct["held"]}
 
 
+def _fit(specs: list[dict[str, Any]], avail: float, share: float = 0.8) -> list[dict[str, Any]]:
+    """Scale amounts down so a plan never exceeds what the account can fund (keeps scenarios independent)."""
+    total = sum(x["amount"] for x in specs)
+    if total <= avail * share or total <= 0:
+        return specs
+    ratio = max(avail * share, 0) / total
+    return [{**x, "amount": float(max(10, int(x["amount"] * ratio // 10 * 10)))} for x in specs]
+
+
 def plan(scenario_id: str, account_id: str, seed: int, nonce: str = "", amount: float | None = None) -> list[dict[str, Any]]:
+    specs = _plan(scenario_id, account_id, seed, nonce, amount)
+    if scenario_id in ("insufficient", "combined"):
+        return specs  # insufficient must exceed the balance; combined is already sized from the remaining balance
+    avail = profile(account_id)["available"]
+    if scenario_id == "duplicate":
+        one = _fit(specs[:1], avail, 0.4)[0]
+        return [one, {**one, "label": "retry"}]
+    return _fit(specs, avail)
+
+
+def _plan(scenario_id: str, account_id: str, seed: int, nonce: str = "", amount: float | None = None) -> list[dict[str, Any]]:
     if scenario_id not in BY_ID:
         raise KeyError(scenario_id)
     p = profile(account_id)
@@ -64,8 +85,11 @@ def plan(scenario_id: str, account_id: str, seed: int, nonce: str = "", amount: 
         return {"receiver_vpa": to["upi_id"], "receiver_name": to.get("name", "Unregistered UPI ID"), "amount": float(amt),
                 "channel": channel or ("MERCHANT" if kind == "merchant" else "P2P"), "note": note, "gap_ms": gap, "scenario_id": scenario_id, **kw}
 
+    ext_vpa0, ext_name0 = EXTERNAL_DEMO_VPAS[rng.randrange(len(EXTERNAL_DEMO_VPAS))]
+    p["unknown"] = p["unknown"] or [{"account_id": "EXT", "name": ext_name0, "upi_id": ext_vpa0, "kind": "external"}]
+    p["known"] = p["known"] or p["unknown"]
     contacts = [k for k in p["known"] if k["kind"] == "customer"] or p["known"]
-    known = rng.choice(p["known"][:5]) if p["known"] else None
+    known = rng.choice(p["known"][:5])
     if scenario_id == "normal":
         to = known or p["unknown"][0]
         return [pay(to, amount if amount else _round(typ * rng.uniform(0.7, 1.3), 10), note="Regular payment")]
@@ -100,13 +124,15 @@ def plan(scenario_id: str, account_id: str, seed: int, nonce: str = "", amount: 
 
 
 async def run_plan(platform, account_id: str, auth_id: str, scenario_id: str, seed: int, source: str, nonce: str = "", amount: float | None = None,
-                   wait: bool = True) -> list[dict[str, Any]]:
-    specs = plan(scenario_id, account_id, seed, nonce, amount)
+                   wait: bool = True, specs: list[dict[str, Any]] | None = None, on_submit=None) -> list[dict[str, Any]]:
+    specs = specs if specs is not None else plan(scenario_id, account_id, seed, nonce, amount)
     results, tasks = [], []
     for spec in specs:
         res = await platform.submit_payment({"sender_id": account_id, "auth_id": auth_id, "source": source, **{k: spec[k] for k in ("receiver_vpa", "receiver_name", "amount", "channel", "note", "scenario_id")},
                                              "idempotency_key": spec.get("idempotency_key")})
         results.append({"txn_id": res["txn"]["txn_id"], "duplicate": res["duplicate"], "spec": spec})
+        if on_submit:
+            on_submit(results[-1])
         if res.get("task"):
             tasks.append(res["task"])
         if spec.get("gap_ms"):

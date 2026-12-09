@@ -51,7 +51,7 @@ export default function Monitor() {
         <button className="btn ghost sm" onClick={() => { setFrozen(!frozen); if (frozen) load(); }}>{frozen ? <><Play size={13} />Resume stream</> : <><Pause size={13} />Freeze</>}</button>
       </div>
 
-      <div className="tbl-wrap" style={{ maxHeight: "calc(100vh - 330px)", minHeight: 300 }}>
+      <div className="tbl-wrap" style={{ minHeight: 300 }}>
         <table className="t">
           <thead><tr><th>Txn ID</th><th>Time</th><th>Sender</th><th>Recipient</th><th>Amount</th><th>Type</th><th>XGBoost</th><th>Iso. Forest</th><th>LSTM</th><th>HGNN</th><th>Final risk</th><th>Decision</th><th>Status</th></tr></thead>
           <tbody>

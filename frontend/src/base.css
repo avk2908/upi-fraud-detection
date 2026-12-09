@@ -1,0 +1,5 @@
+/* Global reset: removes the default 8px body margin (the cause of stray page-level scrollbars) */
+html, body, #root { margin: 0; padding: 0; min-height: 100%; }
+html { scrollbar-width: thin; scrollbar-color: #2a3b61 transparent; background: #060a14; }
+body { background: #060a14; overflow-x: hidden; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+button { font-family: inherit; }

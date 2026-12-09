@@ -33,7 +33,7 @@ PAYGUARD turns the research code in `src/` into a two-sided demonstration platfo
 python -m payguard.bootstrap_models      # ~2 min, CPU
 ```
 
-which runs the **same `src/` training code** on a PaySim-*schema* surrogate dataset (`payguard/surrogate_data.py`). It writes only to `models/surrogate/` and `outputs/surrogate/` – it never touches `results/` or `models/*.pkl`. The UI shows `Models: surrogate` everywhere it matters, and the surrogate's own test metrics are shown separately from the real PaySim results. To use the research artifacts, put the CSV in `data/` and run `python train_pipeline.py` (note: that rewrites `results/`).
+which runs the **same `src/` training code** on a PaySim-*schema* surrogate dataset (`payguard/surrogate_data.py`). Plain PaySim-scale data does not suit a rupee-scale demo (the first surrogate scored every demo payment ≈ 0.01), so the surrogate models a UPI-like population: repeat senders, personal rupee-scale amounts, and label-1 **account-takeover episodes** (new payee/mule, amount far above the sender's norm, account drain, rapid bursts). The demo LSTM is trained for 5 rounds × 6 local epochs and the HGNN for 60 epochs (the research 5×1 / 30-epoch recipe under-fits here); both are recorded in `models/surrogate/manifest.json`. It writes only to `models/surrogate/` and `outputs/surrogate/` – it never touches `results/` or `models/*.pkl`. The UI shows `Models: surrogate` everywhere it matters, and the surrogate's own test metrics are shown separately from the real PaySim results. To use the research artifacts, put the CSV in `data/` and run `python train_pipeline.py` (note: that rewrites `results/`).
 
 If any component cannot score a payment it is shown **UNAVAILABLE with the reason**; no random or substituted value is ever used. Fusion is then **UNAVAILABLE** (weights are *not* renormalised) and the payment is routed by an explicit, configurable fallback policy (default `REQUIRE_REVIEW`).
 
@@ -126,8 +126,8 @@ They are **test conditions**, not fraud labels. Only requests are built (`paygua
 
 ## 5. Honest limitations (also shown in the UI)
 
-* Models are trained on PaySim or the labelled PaySim-schema surrogate – not UPI data. PaySim has almost no repeat senders, so behavioural-history features are weakly informed.
-* The HGNN is a transductively trained model scored on a rolling live graph. Its outputs often saturate near 0 or 1 live, so it is effectively uncalibrated there. This is the same behaviour the research logged (HGNN-only threshold = 1.0).
+* Models are trained on PaySim or the labelled PaySim-schema surrogate – not UPI data. PaySim has almost no repeat senders, so behavioural-history features are weakly informed. The surrogate encodes an account-takeover pattern, so high scores on the demo scenarios show the models reacting to that learned pattern, not evidence about real fraud (its metrics are shown separately from the PaySim results).
+* The HGNN is a transductively trained model scored on a rolling live graph with raw (unnormalised) account features; its output is close to binary (near 0 or 1), i.e. uncalibrated. The PaySim research run showed the same behaviour (HGNN-only threshold = 1.0).
 * Component scores are not calibrated to a common scale; the fused score is a ranking signal, not a probability.
 * Research metrics rest on 12 positive test cases. Live demo traffic has **no ground-truth labels**, so precision/recall cannot be computed for it; PaySim metrics and live behaviour are kept strictly separate.
 * The pipeline stage dwell (default 350 ms) is a *display* pause so an audience can follow; measured model latencies are reported separately.

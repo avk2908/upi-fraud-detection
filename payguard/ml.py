@@ -200,6 +200,10 @@ class ModelService:
                 "decision_threshold_research": self.threshold}
 
     def describe(self) -> dict[str, Any]:
+        limits = list(LIVE_LIMITS)
+        if self.provenance == "surrogate":
+            limits.insert(0, "These are SURROGATE models trained on synthetic UPI-like data that encodes an account-takeover pattern (new payee, amount far above the sender's norm, "
+                             "account drain, rapid bursts). They react to that learned pattern; their scores are not evidence about real fraud and must not be compared with the PaySim research results.")
         return {"provenance": self.provenance, "artifact_dir": self.artifact_dir, "models": self.status, "weights": WEIGHTS,
                 "formula": FORMULA, "threshold": self.threshold, "levels": self.levels, "manifest": self.manifest,
-                "calibration_note": CALIBRATION_NOTE, "limitations": LIVE_LIMITS}
+                "calibration_note": CALIBRATION_NOTE, "limitations": limits}

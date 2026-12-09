@@ -4,6 +4,7 @@ import {
   Lock, PauseCircle, QrCode, ScanLine, Search, Send, ShieldAlert, ShieldCheck, Smartphone, Store, Wallet, X, Zap, TrendingUp, UserPlus, Shuffle, CopyCheck,
 } from "lucide-react";
 import { api, dateTime, inr, time, useEvents, useLive } from "../lib/api";
+import Simulate from "./Simulate";
 import "./pay.css";
 
 const GRADS = ["#6366f1,#8b5cf6", "#0ea5e9,#6366f1", "#10b981,#0ea5e9", "#f59e0b,#ef4444", "#ec4899,#8b5cf6", "#14b8a6,#3b82f6", "#f97316,#db2777", "#84cc16,#10b981"];
@@ -404,53 +405,3 @@ function Security({ account, onOpen }: { account: string; onOpen: (id: string) =
   </div>);
 }
 
-// ------------------------------------------------------------------------------- simulation lab
-const SIM_ICON: Record<string, any> = { check: Check, trend: TrendingUp, user: UserPlus, zap: Zap, shuffle: Shuffle, alert: ShieldAlert, wallet: Wallet, copy: CopyCheck };
-
-function Simulate({ account, home, onOpen }: { account: string; home: any; onOpen: (id: string) => void }) {
-  const { data } = useLive(() => api(`/api/pay/scenarios?account_id=${account}`), [account], ["reset"]);
-  const [sel, setSel] = useState<string | null>(null);
-  const [pin, setPin] = useState(false);
-  const [runs, setRuns] = useState<any[]>([]);
-  const [err, setErr] = useState<string | null>(null);
-  const [amount, setAmount] = useState("500");
-  const run = async (code: string) => {
-    try {
-      const auth = await api("/api/pay/auth", { account_id: account, pin: code });
-      const res = await api("/api/pay/simulate", { account_id: account, auth_id: auth.auth_id, scenario_id: sel, amount: sel === "normal" && amount ? parseFloat(amount) : null });
-      setRuns([{ sel, at: Date.now(), payments: res.payments }, ...runs]); setPin(false); setErr(null);
-    } catch (e: any) { setErr(e.message); }
-  };
-  if (!data) return <div className="empty">Loading…</div>;
-  const scn = data.scenarios.find((s: any) => s.id === sel);
-  return (<div className="fade-up">
-    <div className="header" style={{ padding: "18px 0 4px" }}><h2>Payment simulation lab</h2></div>
-    <div className="notice info" style={{ margin: "6px 0 14px" }}><FlaskConical size={18} style={{ flexShrink: 0 }} /><div>These are <b>test conditions</b>, not fraud labels. Outcomes come from the live risk models and the payment policy engine. Typical payment for this account: <b>{inr(data.context.typical)}</b>.</div></div>
-    {data.scenarios.map((s: any) => { const I = SIM_ICON[s.icon] || Activity; return (
-      <button key={s.id} className={"sim" + (sel === s.id ? " on" : "")} onClick={() => setSel(s.id)}><div className="si"><I size={19} /></div><div><b>{s.name}</b><span>{s.expectation}</span></div></button>); })}
-    {scn && <div className="card fade-up" style={{ marginTop: 14 }}>
-      <b style={{ fontSize: 14 }}>Planned payments ({scn.count})</b>
-      {scn.preview.map((p: any, i: number) => <div key={i} className="kv"><span>{i + 1}. {p.to}</span><span>{inr(p.amount)}</span></div>)}
-      {scn.id === "normal" && <div className="field" style={{ margin: "10px 0" }}><span className="mut">₹</span><input inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(/[^\d.]/g, ""))} placeholder="Amount (try 500)" /></div>}
-      <div style={{ height: 8 }} /><button className="btn" onClick={() => { setErr(null); setPin(true); }}>Run scenario</button></div>}
-    {runs.map((r) => <RunCard key={r.at} run={r} scn={data.scenarios.find((s: any) => s.id === r.sel)} onOpen={onOpen} />)}
-    {pin && <PinSheet onCancel={() => setPin(false)} onPin={run} err={err} />}
-  </div>);
-}
-
-function PinSheet({ onCancel, onPin, err }: { onCancel: () => void; onPin: (p: string) => void; err: string | null }) {
-  const [pin, setPin] = useState("");
-  const press = (k: string) => { if (k === "del") return setPin((p) => p.slice(0, -1)); const n = (pin + k).slice(0, 4); setPin(n); if (n.length === 4) setTimeout(() => { onPin(n); setPin(""); }, 150); };
-  return (<><div className="sheet-back" onClick={onCancel} /><div className="sheet"><div className="pin-wrap" style={{ padding: 4 }}><b>Confirm scenario with UPI PIN</b>
-    <div className={"dots" + (err ? " shake" : "")}>{[0, 1, 2, 3].map((i) => <i key={i} className={i < pin.length ? "on" : ""} />)}</div><div style={{ minHeight: 22, fontSize: 13, color: "#dc2626" }}>{err || <span className="mut">Demo PIN 1234</span>}</div>
-    <div className="keypad" style={{ marginTop: 6 }}>{["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", "del"].map((k, i) => <button key={i} className={"key" + (k === "" ? " blank" : "")} style={{ height: 54 }} onClick={() => k && press(k)}>{k === "del" ? <Delete size={20} /> : k}</button>)}</div></div></div></>);
-}
-
-function RunCard({ run, scn, onOpen }: { run: any; scn: any; onOpen: (id: string) => void }) {
-  return (<div className="card fade-up" style={{ marginTop: 14 }}><b style={{ fontSize: 14 }}>{scn?.name}</b><div className="mut">{time(new Date(run.at).toISOString())} · live results</div>
-    {run.payments.map((p: any, i: number) => <RunRow key={i} p={p} onOpen={onOpen} />)}</div>);
-}
-function RunRow({ p, onOpen }: { p: any; onOpen: (id: string) => void }) {
-  const t = usePayment(p.txn_id);
-  return (<button className="txn" onClick={() => onOpen(p.txn_id)}><div className="meta"><b>{p.to} {p.duplicate && <span className="tag dup">DUPLICATE BLOCKED</span>}</b><span>{t?.message ? t.message.slice(0, 90) : "Processing…"}</span></div><div className="amt">{inr(p.amount)}<div><Pill o={t?.in_progress === false ? t.outcome : null} /></div></div></button>);
-}

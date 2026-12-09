@@ -31,7 +31,7 @@ export default function Audit() {
         <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />hide connector chatter</label>
         <div style={{ flex: 1 }} /><span className="chip live">{data?.events?.length ?? 0} events</span>
       </div>
-      <div className="tbl-wrap" style={{ maxHeight: "calc(100vh - 380px)", minHeight: 300 }}>
+      <div className="tbl-wrap" style={{ minHeight: 300 }}>
         <table className="t"><thead><tr><th>#</th><th>Timestamp</th><th>Actor</th><th>Action</th><th>Entity</th><th>Status</th><th>Correlation ID</th></tr></thead><tbody>
           {(data?.events || []).map((e: any) => <tr key={e.id} className={fresh.has(String(e.id)) ? "flash" : ""} title={e.detail_json || ""}>
             <td className="mono dim">{e.id}</td><td className="mono">{time(e.ts)}</td><td>{e.actor}</td><td><b>{e.action.replace(/_/g, " ")}</b></td><td className="mono">{e.entity_type}:{e.entity_id?.slice(0, 18)}</td>
