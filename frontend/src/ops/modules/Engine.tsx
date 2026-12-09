@@ -26,7 +26,10 @@ export default function Engine() {
   useEffect(() => { if (!id && eng?.recent?.length) setId(eng.recent[0].txn_id); }, [eng?.recent?.length]);
   useEffect(() => { if (id) { setDetail(null); load(id); } /* eslint-disable-next-line */ }, [id]);
   useEvents((e) => {
-    if (e.type === "txn_created" && followRef.current) { setId(e.data.txn_id); setStages({}); setDetail(null); }
+    if (e.type === "ws_open" && idRef.current) load(idRef.current);
+    if (e.type === "txn_created" && followRef.current && !idRef.current) { idRef.current = e.data.txn_id; setId(e.data.txn_id); setStages({}); setDetail(null); }
+    // follow the payment that is actually being processed (payments from one customer are processed one at a time)
+    if (e.type === "stage" && e.data.txn_id !== idRef.current && followRef.current) { idRef.current = e.data.txn_id; setId(e.data.txn_id); setStages({ [e.data.stage.key]: e.data.stage }); setDetail(null); load(e.data.txn_id); return; }
     if (e.type === "stage" && e.data.txn_id === idRef.current) setStages((s) => ({ ...s, [e.data.stage.key]: e.data.stage }));
     if ((e.type === "txn_update" && e.data.txn_id === idRef.current)) load(e.data.txn_id);
     if (e.type === "reset") { setId(null); setStages({}); setDetail(null); }

@@ -17,17 +17,46 @@ export default function Live() {
   const [id, setId] = useState<string | null>(null);
   const [stages, setStages] = useState<Record<string, any>>({});
   const [d, setD] = useState<any>(null);
-  const idRef = useRef<string | null>(null); idRef.current = id;
+  const [follow, setFollow] = useState(true);
+  const [queued, setQueued] = useState<string[]>([]);
+  // refs are updated synchronously in handlers so stage events are never dropped between a switch and the next render
+  const idRef = useRef<string | null>(null);
+  const followRef = useRef(true); followRef.current = follow;
+  const holdUntil = useRef(0);          // keep a finished result on screen briefly before moving to the next payment
+  const waiting = useRef<string | null>(null);
   const recent = useLive(() => api("/api/ops/transactions?limit=6"), [], ["txn_update", "txn_created", "reset"], 400).data || [];
 
-  const load = (t: string) => api(`/api/ops/transactions/${t}`).then((x) => { if (idRef.current === t) { setD(x); setStages((s) => ({ ...(x.stages || {}), ...Object.fromEntries(Object.entries(s).filter(([k, v]: any) => v.status === "running")) })); } }).catch(() => {});
-  useEffect(() => { if (!id && recent.length) setId(recent[0].txn_id); }, [recent.length]);
-  useEffect(() => { if (id) load(id); /* eslint-disable-next-line */ }, [id]);
+  const load = (t: string) => api(`/api/ops/transactions/${t}`).then((x) => {
+    if (idRef.current !== t) return;
+    setD(x);
+    // persisted stages fill anything missed; live "running" stages stay as received
+    setStages((s) => ({ ...(x.stages || {}), ...Object.fromEntries(Object.entries(s).filter(([k, v]: any) => v.status === "running" && x.stages?.[k]?.status !== "complete")) }));
+  }).catch(() => {});
+  const switchTo = (t: string) => { idRef.current = t; waiting.current = null; setId(t); setStages({}); setD(null); setQueued((q) => q.filter((x) => x !== t)); load(t); };
+
+  useEffect(() => { if (!idRef.current && recent.length) switchTo(recent[0].txn_id); /* eslint-disable-next-line */ }, [recent.length]);
   useEvents((e) => {
-    if (e.type === "txn_created") { setId(e.data.txn_id); setStages({}); setD(null); }
-    if (e.type === "stage" && e.data.txn_id === idRef.current) setStages((s) => ({ ...s, [e.data.stage.key]: e.data.stage }));
-    if (e.type === "txn_update" && e.data.txn_id === idRef.current) load(e.data.txn_id);
-    if (e.type === "reset") { setId(null); setStages({}); setD(null); }
+    if (e.type === "ws_open") { if (idRef.current) load(idRef.current); return; }   // resync after a reconnect
+    if (e.type === "reset") { idRef.current = null; waiting.current = null; holdUntil.current = 0; setId(null); setStages({}); setD(null); setQueued([]); return; }
+    if (e.type === "txn_created") { if (!idRef.current) switchTo(e.data.txn_id); else setQueued((q) => (q.includes(e.data.txn_id) || e.data.txn_id === idRef.current ? q : [...q, e.data.txn_id])); return; }
+    if (e.type === "stage") {
+      const t: string = e.data.txn_id;
+      if (t === idRef.current) {
+        setStages((s) => ({ ...s, [e.data.stage.key]: e.data.stage }));
+        if (e.data.stage.key === "policy" && e.data.stage.status === "complete") load(t);
+        return;
+      }
+      // a different payment has started being processed: follow it (after letting the current result be read)
+      if (!followRef.current) return;
+      const wait = holdUntil.current - Date.now();
+      if (wait <= 0) switchTo(t);
+      else if (waiting.current !== t) { waiting.current = t; setTimeout(() => { if (waiting.current === t && followRef.current) switchTo(t); }, wait); }
+      return;
+    }
+    if (e.type === "txn_update") {
+      const t: string = e.data.txn_id;
+      if (t === idRef.current) { load(t); if (e.data.outcome) holdUntil.current = Date.now() + 1200; }
+    }
   });
   useEffect(() => { if (id && stages.policy?.status === "complete") load(id); /* eslint-disable-next-line */ }, [stages.policy?.status]);
 
@@ -46,6 +75,8 @@ export default function Live() {
           <div className="dim" style={{ fontSize: 10.5, letterSpacing: ".12em" }}>LIVE PAYMENT {d && <span className="mono">· {d.txn_id}</span>}</div>
           {d ? <div style={{ fontSize: 17, fontWeight: 700, marginTop: 2 }}>{d.sender_name} <ArrowRight size={14} style={{ verticalAlign: -2 }} /> {d.receiver_name} <span style={{ color: COLORS.cyan }}>{inr(d.amount, 2)}</span></div> : <div className="dim">Receiving payment…</div>}
         </div>
+        {queued.length > 0 && <span className="chip warn">{queued.length} queued</span>}
+        <button className={"live-follow" + (follow ? " on" : "")} onClick={() => { const nf = !follow; setFollow(nf); if (nf && recent[0]) switchTo(recent[0].txn_id); }} title="Follow the payment currently being processed">{follow ? "● Live" : "❚❚ Paused · resume"}</button>
         {d && <><StatusBadge s={d.status} /><DecisionBadge d={d.decision} src={d.decision_source} /></>}
         {fus?.state === "complete" && <div style={{ textAlign: "right" }}><div className="dim" style={{ fontSize: 10 }}>FUSED RISK</div><div style={{ fontSize: 22, fontWeight: 800, color: col(fus.score) }}>{score(fus.score, 3)} <LevelBadge l={fus.level} /></div></div>}
       </div>
@@ -93,7 +124,7 @@ export default function Live() {
         </div>
       </div>
 
-      <div className="live-recent">{recent.map((t: any) => <button key={t.txn_id} className={"live-chip" + (t.txn_id === id ? " on" : "")} onClick={() => { setId(t.txn_id); setStages({}); setD(null); }} onDoubleClick={() => openTxn(t.txn_id)}>
+      <div className="live-recent">{recent.map((t: any) => <button key={t.txn_id} className={"live-chip" + (t.txn_id === id ? " on" : "")} onClick={() => { setFollow(false); switchTo(t.txn_id); }} onDoubleClick={() => openTxn(t.txn_id)}>
         <span className="mono">{t.txn_id.slice(4, 12)}</span> {inr(t.amount)} <span className={"badge " + (t.status === "SETTLED" ? "b-ok" : t.status === "DECLINED" || t.status === "FAILED" ? "b-bad" : "b-warn")}>{t.status.replace("_", " ")}</span></button>)}
         <span className="dim" style={{ fontSize: 10.5, marginLeft: "auto" }}>{d && time(d.created_at)} · click to inspect, double-click for full detail</span></div>
     </div>

@@ -24,6 +24,8 @@ const stateListeners = new Set<(s: "connecting" | "open" | "closed") => void>();
 let ws: WebSocket | null = null;
 let wsState: "connecting" | "open" | "closed" = "closed";
 let retry = 0;
+let lastMsg = Date.now();
+let watchdog: any = null;
 
 function setState(s: typeof wsState) { wsState = s; stateListeners.forEach((l) => l(s)); }
 
@@ -32,10 +34,12 @@ function connect() {
   setState("connecting");
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws/events`);
-  ws.onopen = () => { retry = 0; setState("open"); };
-  ws.onmessage = (m) => { try { const e = JSON.parse(m.data); listeners.forEach((l) => l(e)); } catch { /* ignore */ } };
+  ws.onopen = () => { retry = 0; lastMsg = Date.now(); setState("open"); listeners.forEach((l) => l({ type: "ws_open", seq: 0, ts: "", data: null })); };
+  ws.onmessage = (m) => { lastMsg = Date.now(); try { const e = JSON.parse(m.data); listeners.forEach((l) => l(e)); } catch { /* ignore */ } };
   ws.onclose = () => { setState("closed"); setTimeout(connect, Math.min(5000, 400 * 2 ** retry++)); };
   ws.onerror = () => ws?.close();
+  // the server sends a heartbeat every few seconds; silence means a dead socket -> reconnect and resync
+  if (!watchdog) watchdog = setInterval(() => { if (ws && ws.readyState === WebSocket.OPEN && Date.now() - lastMsg > 25000) ws.close(); }, 5000);
 }
 
 export function useEvents(handler: Listener) {
@@ -67,7 +71,7 @@ export function useLive<T = any>(fetcher: () => Promise<T>, deps: any[], events:
   }, []);
   useEffect(() => { setLoading(true); load(); /* eslint-disable-next-line */ }, deps);
   useEvents((e) => {
-    if (events.includes(e.type)) {
+    if (events.includes(e.type) || e.type === "ws_open") {
       clearTimeout(timer.current);
       timer.current = setTimeout(load, debounce);
     }

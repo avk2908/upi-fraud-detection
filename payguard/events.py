@@ -36,21 +36,38 @@ class EventHub:
     def disconnect(self, ws: WebSocket) -> None:
         self.clients.discard(ws)
 
-    async def emit(self, type_: str, data: Any) -> None:
+    async def emit(self, type_: str, data: Any, buffer: bool = True) -> None:
         self.seq += 1
         event = {"type": type_, "seq": self.seq, "ts": db.utcnow(), "data": data}
-        self.buffer.append(event)
+        if buffer:
+            self.buffer.append(event)
         if not self.clients:
             return
         text = json.dumps(event, default=str)
-        dead = []
-        for ws in list(self.clients):
-            try:
-                await asyncio.wait_for(ws.send_text(text), timeout=2)
-            except Exception:  # noqa: BLE001
-                dead.append(ws)
-        for ws in dead:
-            self.clients.discard(ws)
+        results = await asyncio.gather(*[self._send(ws, text) for ws in list(self.clients)])
+        for ws, ok in zip(list(self.clients), results):
+            if not ok:
+                self.clients.discard(ws)
+
+    @staticmethod
+    async def _send(ws: WebSocket, text: str) -> bool:
+        """Send to one client; sends run concurrently so one slow browser tab cannot delay the others.
+        A slow client is NOT dropped (it would keep a connected-looking socket that never receives again);
+        only a hard send error removes it, and the client then reconnects."""
+        try:
+            await asyncio.wait_for(ws.send_text(text), timeout=5)
+            return True
+        except asyncio.TimeoutError:
+            return True
+        except Exception:  # noqa: BLE001
+            return False
+
+    async def heartbeat(self, every: float = 8.0) -> None:
+        """Lets clients detect a dead socket (they reconnect and resync when heartbeats stop)."""
+        while True:
+            await asyncio.sleep(every)
+            if self.clients:
+                await self.emit("ping", None, buffer=False)
 
 
 HUB = EventHub()

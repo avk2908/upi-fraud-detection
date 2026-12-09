@@ -34,7 +34,9 @@ async def lifespan(_: FastAPI):
     DEMO = DemoController(P)
     if not db.q1("SELECT 1 x FROM accounts LIMIT 1"):
         seeder.load_environment(42, "auto-bootstrap")
+    beat = asyncio.create_task(HUB.heartbeat())
     yield
+    beat.cancel()
     for t in list(P.tasks):
         t.cancel()
 
